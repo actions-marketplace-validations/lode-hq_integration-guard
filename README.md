@@ -11,7 +11,7 @@ Each line links to its Lode record, with the date the record was last verified.
 
 It is quiet on every other pull request, and it never blocks a merge.
 
-It reads 9 config files and stores nothing about your repository. See [PERMISSIONS.md](PERMISSIONS.md) for what reaches Lode with each way of running it.
+It reads 9 config files and, unless you turn on sharing in the Action, stores nothing about your repository. See [PERMISSIONS.md](PERMISSIONS.md) for what reaches Lode with each way of running it.
 
 ## Two ways to run it
 
@@ -32,7 +32,10 @@ jobs:
         with:
           dirs: "."            # comma-separated folders for monorepos, e.g. "apps/web,apps/api"
           comment: "true"      # "false" keeps the result in the job summary only
+          share: "false"       # "true" sends Lode which integrations changed (Lode ids only); see PERMISSIONS.md
 ```
+
+**Sharing (optional, Action only).** With `share: "true"`, the Action also sends Lode the Lode ids of the integrations the pull request added or removed, and platform codes; never names, paths, versions or code. It is off by default; with it on, the result's footer says what was shared. Add `share-salt: ${{ secrets.LODE_SHARE_SALT }}` to also send a repository code that only you can link to your repository, so Lode can count a repository once; without it no repository code is sent. Make the salt a long random secret stored as a GitHub secret (for example `openssl rand -hex 32`), never a value typed into the workflow file. Details in [PERMISSIONS.md](PERMISSIONS.md#sharing-action-only-off-unless-you-turn-it-on).
 
 ## How it decides what is an integration
 

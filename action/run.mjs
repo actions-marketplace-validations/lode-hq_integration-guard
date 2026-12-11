@@ -2,12 +2,14 @@
 // that won't install apps. Runs in the team's own CI on pull_request events. Reads the 9 config files
 // in each folder at the base commit and at the checked-out commit (both through git, so untracked or
 // generated files don't count), runs the shared guard, writes the result to the job summary and, if
-// allowed, posts or updates one pull request comment. Nothing from the repository is sent to Lode: the
-// only Lode calls are GET requests for public files.
+// allowed, posts or updates one pull request comment. The Lode calls are GET requests for public files.
+// Sharing (D28) is off by default: only with the `share` input set to true does it also send one POST with
+// Lode ids for the integrations the change added or removed, platform codes and a hashed repository code
+// (lib/guard.mjs shareBody), after the result is written, with a 1.5 s budget; a failure changes nothing.
 import { readFileSync, existsSync, appendFileSync } from 'node:fs';
 import { normalize } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { FILES, GUARD_UA, MARKER, TIMEOUT_MS, runGuard, lodeReader } from '../lib/guard.mjs';
+import { FILES, GUARD_UA, MARKER, TIMEOUT_MS, runGuard, lodeReader, repoCode, shareBody, shareChange } from '../lib/guard.mjs';
 
 const log = (s) => process.stdout.write(`${s}\n`);
 const yes = (v, dflt) => (v === undefined || v === '' ? dflt : ['true', 'yes', '1', 'on'].includes(String(v).trim().toLowerCase()));
@@ -74,6 +76,7 @@ export async function main({ cwd, fetchImpl = globalThis.fetch } = {}) {
     baseSets: dirs.map((d) => filesAtCommit(cwd, pr.base.sha, d)),
     headSets: dirs.map((d) => filesAtCommit(cwd, 'HEAD', d)),
     labels: dirs,
+    sharing: yes(env.INPUT_SHARE, false),
     // LODE_UA lets Lode's own test runs mark themselves (e.g. lode-guard-test) so they're left out of Lode's figures
     read: lodeReader({ fetchImpl, base: env.LODE_BASE || 'https://trylode.io', ua: env.LODE_UA || GUARD_UA }),
   });
@@ -93,7 +96,17 @@ export async function main({ cwd, fetchImpl = globalThis.fetch } = {}) {
     try { await upsertComment({ token: env.GITHUB_TOKEN, repo: env.GITHUB_REPOSITORY, number: pr.number, body: result.report.text, fetchImpl }); log('Pull request comment posted.'); }
     catch (e) { log(`Could not post the comment (${e.message}); give the workflow pull-requests: write, or set comment: false. The result is in the job summary.`); }
   }
-  return { action: 'reported', added: result.diff.added.map((a) => a.id), removed: result.diff.removed.map((a) => a.id) };
+  // D28: after the result is out, so sharing can never change it. Never sends the repository's name or owner.
+  let shared;
+  if (yes(env.INPUT_SHARE, false)) {
+    shared = false;
+    try {
+      const body = shareBody({ ...result.share, diff: result.diff, repo: repoCode(env.GITHUB_REPOSITORY_ID, env.INPUT_SHARE_SALT) });
+      shared = await shareChange(body, { fetchImpl, base: env.LODE_BASE || 'https://trylode.io', ua: env.LODE_UA || GUARD_UA });
+    } catch { shared = false; }
+    log(shared ? 'Sharing is on: Lode ids for the integrations added or removed were sent to Lode.' : 'Sharing is on, but nothing was sent this time.');
+  }
+  return { action: 'reported', added: result.diff.added.map((a) => a.id), removed: result.diff.removed.map((a) => a.id), ...(shared !== undefined ? { shared } : {}) };
 }
 
 if (process.argv[1]?.endsWith('run.mjs')) {

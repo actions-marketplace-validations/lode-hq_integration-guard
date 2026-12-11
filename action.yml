@@ -13,6 +13,14 @@ inputs:
     description: Post or update one pull request comment with the result (needs pull-requests write). The result always goes to the job summary.
     required: false
     default: "true"
+  share:
+    description: Send Lode which integrations this change added or removed (Lode ids and platform codes; never names, paths or code). Off unless true.
+    required: false
+    default: "false"
+  share-salt:
+    description: Optional: a long random GitHub secret (e.g. openssl rand -hex 32), never a literal in the workflow. Adds a hashed repository code; the salt is never sent.
+    required: false
+    default: ""
   github-token:
     description: Token used only to post the comment.
     required: false
@@ -25,5 +33,7 @@ runs:
       env:
         INPUT_DIRS: ${{ inputs.dirs }}
         INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_SHARE: ${{ inputs.share }}
+        INPUT_SHARE_SALT: ${{ inputs.share-salt }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: node "$GITHUB_ACTION_PATH/action/run.mjs"
